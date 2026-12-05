@@ -5,6 +5,11 @@ All notable changes to the Brasswork Makerspace Application Review Platform will
 ## [Unreleased]
 - Initial repository setup with supplied assignment files, `.gitignore`, and `.env.example`.
 
+## [0.2.0] - feature/review-dashboard
+- Built FastAPI REST backend (`main.py`, `api/applications.py`, `api/analytics.py`, `api/pipeline.py`, `services/dataset_store.py`) with CORS, pagination, search/filtering, and Swagger docs.
+- Built Next.js + TypeScript + Tailwind CSS + Recharts review web app (`Brasswork | Intelligent Application Review`) with dark sidebar navigation across Overview, Applications, Rule Checks, AI Insights, Decisions, Analytics, and Settings.
+- Implemented separated Application Detail views: Original Application, Deterministic Rule Results, and clearly labelled AI-Generated Reviewer Draft.
+
 ## [0.1.0] - feature/llm-integration (v0.1 offline pipeline milestone)
 - Added strict Pydantic `ApplicationDraft` schema with allowed-tags filtering (`schemas/draft.py`).
 - Added prompt-injection detection, non-English detection, PII-free prompt builder, and verbatim evidence verification (`draft_guardrails.py`).
