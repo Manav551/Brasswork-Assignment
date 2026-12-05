@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import json
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +20,9 @@ from app.core.validator import (
     ValidApplicationRecord,
     ingest_applications_jsonl,
 )
+from app.schemas.draft import ApplicationDraft
+from app.services.draft_service import draft_single_application
+from app.services.llm_service import LLMClient
 
 
 @dataclass(slots=True)
@@ -60,6 +65,13 @@ def write_rule_checks_csv(output_path: Path, rule_checks: list[RuleCheckResult])
             writer.writerow([row.application_id, row.area_id, row.check, row.result, row.detail])
 
 
+def write_drafts_jsonl(output_path: Path, drafts: list[ApplicationDraft]) -> None:
+    """Write output/drafts.jsonl with one JSON object per current application."""
+    with output_path.open("w", encoding="utf-8") as handle:
+        for draft in drafts:
+            handle.write(json.dumps(draft.model_dump(), ensure_ascii=False) + "\n")
+
+
 def run_ingestion_and_dedup(
     input_dir: Path,
     output_dir: Path,
@@ -84,11 +96,17 @@ def run_pipeline(
     input_dir: Path,
     output_dir: Path,
     offline: bool = False,
+    llm_client: LLMClient | None = None,
 ) -> PipelineSummary:
     """Execute the full Brasswork Makerspace CLI pipeline."""
     areas_path = input_dir / "areas.json"
     if not areas_path.exists():
         raise FileNotFoundError(f"Missing input file: {areas_path}")
+
+    active_llm_client: LLMClient | None = None
+    if not offline:
+        active_llm_client = llm_client or LLMClient()
+        active_llm_client.validate_config()
 
     catalog = load_areas_catalog(areas_path)
     current_records, rejected_records, superseded_records, total_lines = run_ingestion_and_dedup(
@@ -97,15 +115,29 @@ def run_pipeline(
     )
 
     rule_checks: list[RuleCheckResult] = []
+    checks_by_app: dict[str, list[RuleCheckResult]] = defaultdict(list)
     for record in current_records:
-        rule_checks.extend(
-            evaluate_application_rules(
-                record.data,
-                catalog=catalog,
-                reference_date=DEFAULT_REFERENCE_DATE,
-            )
+        app_checks = evaluate_application_rules(
+            record.data,
+            catalog=catalog,
+            reference_date=DEFAULT_REFERENCE_DATE,
         )
+        rule_checks.extend(app_checks)
+        checks_by_app[record.data["application_id"].strip()] = app_checks
     write_rule_checks_csv(output_dir / "rule_checks.csv", rule_checks)
+
+    drafts: list[ApplicationDraft] = []
+    for record in current_records:
+        app_id = record.data["application_id"].strip()
+        draft = draft_single_application(
+            record.data,
+            catalog=catalog,
+            rule_checks=checks_by_app.get(app_id, []),
+            offline=offline,
+            llm_client=active_llm_client,
+        )
+        drafts.append(draft)
+    write_drafts_jsonl(output_dir / "drafts.jsonl", drafts)
 
     return PipelineSummary(
         total_lines=total_lines,
@@ -114,5 +146,5 @@ def run_pipeline(
         superseded_count=len(superseded_records),
         current_applications=len(current_records),
         rule_check_rows=len(rule_checks),
-        drafts_generated=0,
+        drafts_generated=len(drafts),
     )
