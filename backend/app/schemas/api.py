@@ -5,11 +5,31 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.draft import ApplicationDraft
 
 DecisionType = Literal["book_induction", "ask_more_info", "decline"]
+
+
+class DecisionCreateRequest(BaseModel):
+    """Payload to record a human staff decision (append-only)."""
+
+    application_id: str = Field(min_length=1)
+    decision: DecisionType
+    reason: str = ""
+    staff_note: str = ""
+
+    @model_validator(mode="after")
+    def validate_decision_fields(self) -> "DecisionCreateRequest":
+        self.application_id = self.application_id.strip()
+        self.reason = self.reason.strip()
+        self.staff_note = self.staff_note.strip()
+        if self.decision == "decline" and not self.reason:
+            raise ValueError("A reason is required when declining an application.")
+        if self.decision == "ask_more_info" and not self.reason:
+            raise ValueError("Please specify the information required from the applicant.")
+        return self
 
 
 class RuleCheckItem(BaseModel):

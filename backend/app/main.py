@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import analytics, applications, pipeline
+from app.api import analytics, applications, decisions, exports, pipeline
 from app.database.session import init_db
 from app.services.dataset_store import get_dataset_store
 
@@ -37,6 +37,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Register exports before decisions/{application_id}/history so /export is matched first
+app.include_router(exports.router)
+app.include_router(decisions.router)
 app.include_router(applications.router)
 app.include_router(analytics.router)
 app.include_router(pipeline.router)
