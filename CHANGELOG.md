@@ -5,6 +5,13 @@ All notable changes to the Brasswork Makerspace Application Review Platform will
 ## [Unreleased]
 - Initial repository setup with supplied assignment files, `.gitignore`, and `.env.example`.
 
+## [0.1.0] - feature/llm-integration (v0.1 offline pipeline milestone)
+- Added strict Pydantic `ApplicationDraft` schema with allowed-tags filtering (`schemas/draft.py`).
+- Added prompt-injection detection, non-English detection, PII-free prompt builder, and verbatim evidence verification (`draft_guardrails.py`).
+- Added deterministic offline reviewer draft generator with zero network calls (`offline_service.py`).
+- Added OpenAI-compatible Chat Completions client with retries, `response_format` fallback, and timeout handling (`llm_service.py`).
+- Completed end-to-end offline CLI pipeline generating `rejected.csv`, `superseded.csv`, `rule_checks.csv`, and `drafts.jsonl`.
+
 ## [0.0.2] - feature/rules-engine
 - Added deterministic workshop rules engine (`rules_engine.py`) checking `area_open`, `age` + guardian threshold against `2026-12-01`, 12-month `induction` validity, and `zoneinfo`-converted `availability` overlap (>= 60 min).
 - Updated `pipeline.py` to generate `output/rule_checks.csv` (962 rows across 205 current applications).
