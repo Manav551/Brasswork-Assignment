@@ -1,0 +1,4 @@
+line_number,application_id,reason
+38,APP-99744,Missing contact method (email or phone required)
+116,APP-99745,Missing requested_areas (at least one area required)
+156,APP-40318,Malformed JSON: Expecting property name enclosed in double quotes
