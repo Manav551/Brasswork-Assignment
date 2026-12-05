@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import csv
 import json
+import shutil
 from pathlib import Path
 
 from app.core.pipeline import run_pipeline
+
+REAL_AREAS_PATH = Path(__file__).resolve().parents[2] / "data" / "areas.json"
 
 
 def _make_app(
@@ -42,6 +45,7 @@ def _make_app(
 
 
 def _write_jsonl(path: Path, lines: list[str | dict]) -> None:
+    shutil.copyfile(REAL_AREAS_PATH, path.parent / "areas.json")
     with path.open("w", encoding="utf-8") as handle:
         for item in lines:
             if isinstance(item, dict):
