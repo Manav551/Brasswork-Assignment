@@ -5,6 +5,12 @@ All notable changes to the Brasswork Makerspace Application Review Platform will
 ## [Unreleased]
 - Initial repository setup with supplied assignment files, `.gitignore`, and `.env.example`.
 
+## [0.3.0] - feature/decision-management
+- Added append-only human decision persistence (`models/decision.py`, `api/decisions.py`) supporting `book_induction`, `ask_more_info`, and `decline`.
+- Added strict validation requiring reasons for `decline` and `ask_more_info`, plus chronological history endpoint (`/api/decisions/{id}/history`).
+- Added formula-injection-safe CSV export (`GET /api/decisions/export` -> `decisions.csv`).
+- Added Human Staff Decision panel with confirmation modal and decision history timeline to Application Detail view (`DecisionPanel.tsx`).
+
 ## [0.2.0] - feature/review-dashboard
 - Built FastAPI REST backend (`main.py`, `api/applications.py`, `api/analytics.py`, `api/pipeline.py`, `services/dataset_store.py`) with CORS, pagination, search/filtering, and Swagger docs.
 - Built Next.js + TypeScript + Tailwind CSS + Recharts review web app (`Brasswork | Intelligent Application Review`) with dark sidebar navigation across Overview, Applications, Rule Checks, AI Insights, Decisions, Analytics, and Settings.

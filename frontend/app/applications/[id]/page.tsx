@@ -18,6 +18,7 @@ import {
   User,
 } from "lucide-react";
 import { DecisionBadge, NeedsReviewBadge, RuleResultBadge } from "@/components/StatusBadges";
+import { DecisionPanel } from "@/components/DecisionPanel";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { fetchApplicationDetail } from "@/lib/api";
@@ -518,6 +519,13 @@ export default function ApplicationDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <DecisionPanel
+            applicationId={app.application_id}
+            applicantName={applicant.name || app.application_id}
+            history={detail.decision_history}
+            onDecisionSaved={loadDetail}
+          />
         </div>
       </div>
     </div>
