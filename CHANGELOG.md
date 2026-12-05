@@ -5,6 +5,12 @@ All notable changes to the Brasswork Makerspace Application Review Platform will
 ## [Unreleased]
 - Initial repository setup with supplied assignment files, `.gitignore`, and `.env.example`.
 
+## [1.0.0] - feature/evaluation (v1.0 final release)
+- Added programmatic evaluation module and CLI (`evaluator.py`, `scripts/evaluate.py`) producing `output/eval.md` with tag metrics, needs-review confusion matrix, error analysis, cross-run consistency, and latency.
+- Added end-to-end integration tests (`test_integration_e2e.py`) covering pipeline -> FastAPI -> SQLite decision history -> CSV export -> evaluation.
+- Added one-command startup scripts (`run.sh`, `run.ps1`, `docker-compose.yml`).
+- Completed `README.md`, `DESIGN.md` (<= 2 pages), and `AI_LOG.md`.
+
 ## [0.3.0] - feature/decision-management
 - Added append-only human decision persistence (`models/decision.py`, `api/decisions.py`) supporting `book_induction`, `ask_more_info`, and `decline`.
 - Added strict validation requiring reasons for `decline` and `ask_more_info`, plus chronological history endpoint (`/api/decisions/{id}/history`).
