@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any
 
@@ -112,6 +113,31 @@ def _is_local_endpoint(base_url: str) -> bool:
     return any(host in lower for host in ("localhost", "127.0.0.1", "0.0.0.0", "host.docker.internal"))
 
 
+_RETRY_SECONDS_RE = re.compile(
+    r"(?:try\s+again\s+in|retry\s+in|retryDelay[\"']?\s*[:=]\s*[\"']?)\s*(\d+(?:\.\d+)?)\s*(ms|s)\b",
+    re.I,
+)
+
+
+def _extract_retry_after_seconds(response: httpx.Response, rate_attempt: int) -> float:
+    """Parse provider Retry-After header or body delay hint for HTTP 429, clamped to [1, 65]s."""
+    header_val = response.headers.get("retry-after", "").strip()
+    if header_val:
+        try:
+            return min(max(float(header_val), 1.0), 65.0)
+        except ValueError:
+            pass
+
+    match = _RETRY_SECONDS_RE.search(response.text)
+    if match:
+        amount = float(match.group(1))
+        unit = match.group(2).lower()
+        seconds = amount / 1000.0 if unit == "ms" else amount
+        return min(max(seconds + 0.5, 1.0), 65.0)
+
+    return min(15.0 * rate_attempt, 60.0)
+
+
 class LLMClient:
     """Synchronous OpenAI-compatible chat completions client with retries & validation."""
 
@@ -122,6 +148,8 @@ class LLMClient:
         api_key: str | None = None,
         timeout_seconds: float | None = None,
         max_retries: int | None = None,
+        max_rate_limit_retries: int | None = None,
+        request_delay_seconds: float | None = None,
         http_client: httpx.Client | None = None,
     ) -> None:
         settings: Settings = get_settings()
@@ -130,7 +158,18 @@ class LLMClient:
         self.api_key = api_key if api_key is not None else settings.llm_api_key
         self.timeout_seconds = timeout_seconds or settings.llm_timeout_seconds
         self.max_retries = max_retries or settings.llm_max_retries
+        self.max_rate_limit_retries = (
+            max_rate_limit_retries
+            if max_rate_limit_retries is not None
+            else settings.llm_max_rate_limit_retries
+        )
+        self.request_delay_seconds = (
+            request_delay_seconds
+            if request_delay_seconds is not None
+            else settings.llm_request_delay_seconds
+        )
         self._external_client = http_client
+        self._last_request_ts: float | None = None
 
     def validate_config(self) -> None:
         if not self.base_url or not self.model:
@@ -165,10 +204,23 @@ class LLMClient:
 
         use_response_format = True
         last_error: Exception | None = None
+        attempt = 0
+        rate_limit_attempts = 0
 
         client = self._external_client or httpx.Client(timeout=self.timeout_seconds)
         try:
-            for attempt in range(1, self.max_retries + 1):
+            while attempt < self.max_retries:
+                if (
+                    attempt == 0
+                    and rate_limit_attempts == 0
+                    and self.request_delay_seconds > 0
+                    and self._last_request_ts is not None
+                ):
+                    elapsed = time.monotonic() - self._last_request_ts
+                    remaining = self.request_delay_seconds - elapsed
+                    if remaining > 0:
+                        time.sleep(remaining)
+
                 payload: dict[str, Any] = {
                     "model": self.model,
                     "temperature": temperature,
@@ -180,9 +232,11 @@ class LLMClient:
                 if use_response_format:
                     payload["response_format"] = {"type": "json_object"}
 
+                self._last_request_ts = time.monotonic()
                 try:
                     response = client.post(self._endpoint_url(), headers=headers, json=payload)
                 except httpx.HTTPError as exc:
+                    attempt += 1
                     last_error = exc
                     if attempt < self.max_retries:
                         time.sleep(min(2 ** (attempt - 1), 4))
@@ -195,7 +249,17 @@ class LLMClient:
                     use_response_format = False
                     continue
 
-                if response.status_code == 429 or response.status_code >= 500:
+                if response.status_code == 429:
+                    last_error = LLMRequestError(f"HTTP 429: {response.text[:200]}")
+                    rate_limit_attempts += 1
+                    if rate_limit_attempts <= self.max_rate_limit_retries:
+                        wait_s = _extract_retry_after_seconds(response, rate_limit_attempts)
+                        time.sleep(wait_s)
+                        continue
+                    break
+
+                if response.status_code >= 500:
+                    attempt += 1
                     last_error = LLMRequestError(f"HTTP {response.status_code}: {response.text[:200]}")
                     if attempt < self.max_retries:
                         time.sleep(min(2 ** (attempt - 1), 4))
@@ -216,6 +280,7 @@ class LLMClient:
                     parsed["model"] = self.model
                     draft = ApplicationDraft.model_validate(parsed)
                 except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError, ValidationError) as exc:
+                    attempt += 1
                     last_error = exc
                     if attempt < self.max_retries:
                         time.sleep(min(1.0 * attempt, 3.0))

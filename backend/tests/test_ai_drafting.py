@@ -224,3 +224,56 @@ def test_offline_drafting_handles_negation_and_zero_network(catalog, monkeypatch
     bad_client = LLMClient(base_url="", model="", api_key="")
     with pytest.raises(LLMConfigError):
         bad_client.validate_config()
+
+
+def test_llm_429_respects_retry_after_and_request_delay(catalog, monkeypatch) -> None:
+    import time as time_mod
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time_mod, "sleep", lambda s: sleeps.append(s))
+
+    calls = {"count": 0}
+    valid_body = {
+        "choices": [
+            {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "application_id": "APP-429",
+                            "tags": ["electronics"],
+                            "summary": "Handled rate limit cleanly.",
+                            "suggested_areas": [],
+                            "evidence": [{"field": "experience", "quote": "I solder small kits"}],
+                            "questions_for_staff": [],
+                            "needs_review": False,
+                            "review_reasons": [],
+                        }
+                    )
+                }
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(429, headers={"Retry-After": "12"}, json={"error": "rate limit"})
+        if calls["count"] == 2:
+            return httpx.Response(429, json={"error": {"message": "Please retry in 8.5s"}})
+        return httpx.Response(200, json=valid_body)
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    client = LLMClient(
+        base_url="https://api.example.com/v1",
+        model="rate-limited-model",
+        api_key="test-key",
+        request_delay_seconds=4.0,
+        http_client=http_client,
+    )
+    draft = draft_single_application(_sample_app(app_id="APP-429"), catalog=catalog, offline=False, llm_client=client)
+    assert calls["count"] == 3
+    assert draft.drafted_by == "llm"
+    # First 429 waited 12s (Retry-After header), second 429 waited 9.0s (8.5 + 0.5 buffer), plus pacing sleeps
+    assert 12.0 in sleeps
+    assert 9.0 in sleeps
+

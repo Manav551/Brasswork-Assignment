@@ -24,6 +24,18 @@ class Settings:
     database_url: str
     llm_timeout_seconds: float = 45.0
     llm_max_retries: int = 3
+    llm_max_rate_limit_retries: int = 5
+    llm_request_delay_seconds: float = 0.0
+
+
+def _parse_float_env(name: str, default: float) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return default
 
 
 def get_settings() -> Settings:
@@ -38,4 +50,5 @@ def get_settings() -> Settings:
         data_dir=data_dir,
         output_dir=output_dir,
         database_url=os.getenv("DATABASE_URL", f"sqlite:///{db_path.as_posix()}"),
+        llm_request_delay_seconds=_parse_float_env("LLM_REQUEST_DELAY_SECONDS", 0.0),
     )
